@@ -271,7 +271,7 @@ export function App() {
             {dropping && <div className="drop-target"><Paperclip size={18} aria-hidden="true" />Drop to attach</div>}
             {selection && selection.sessionId === session?.id && <TerminalSelection key={selection.sessionId} text={selection.text} terminal={terminal} fontSize={fontSize} onClose={() => setSelection(null)} />}
           </div>
-          {session && hasTerminal && <TerminalControls key={session.id} ref={controls} enabled={canInput && !selection} terminal={terminal} uploading={uploading} onPaste={() => openDialog('paste')} onAttach={files => void attachFiles(files)} />}
+          {session && hasTerminal && <TerminalControls key={session.id} ref={controls} enabled={hasTerminal && attached && !selection && !['taken', 'ended'].includes(connection)} live={canInput} terminal={terminal} uploading={uploading} onPaste={() => openDialog('paste')} onAttach={files => void attachFiles(files)} />}
       </main>
     </div>
     {notice && <div className="toast" role="alert"><CircleAlert size={16} />{notice}<button className="icon-button" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={14} /></button></div>}

@@ -123,7 +123,8 @@ export function attachTerminalScroll(term: Terminal, onTap: () => void, active: 
     if (!gesture.scrolling) {
       // Leave long presses and native selection handles to the browser.
       if (selection && (selecting() || performance.now() - gesture.time > 350)) { stop(); return; }
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+      // Fingers wobble; small movements still count as a tap, as in iOS.
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
       if (Math.abs(dx) >= Math.abs(dy)) { gesture.horizontal = true; return; }
       gesture.scrolling = true;
     }

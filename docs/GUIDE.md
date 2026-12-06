@@ -112,6 +112,12 @@ terminal. Unicode input, including Korean, is supported. Text stays in Input
 when you tap elsewhere or hide the keyboard, matching what the terminal holds;
 typing directly in the terminal clears it.
 
+While the connection recovers, for example after switching apps or networks,
+Input keeps focus and your text, and sends it once the terminal is back. Enter
+and other keys wait until then. If the network drops while the page stays open,
+the first keys after a quiet spell check the connection and reconnect when it
+does not answer, keeping what you typed.
+
 To give a file to the running program, such as a screenshot for Claude Code,
 use the **paperclip** beside Input, drop files on the terminal or chat, or paste
 an image. Jelly uploads them to a private temp folder on the session's server,

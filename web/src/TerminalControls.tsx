@@ -6,17 +6,17 @@ import type { TerminalHandle } from './TerminalView';
 
 export interface TerminalControlsHandle { focus: () => void; reset: () => void; paste: (text: string) => void }
 export const TerminalControls = forwardRef<TerminalControlsHandle, {
-  enabled: boolean; terminal: RefObject<TerminalHandle | null>; uploading: boolean; onPaste: () => void; onAttach: (files: File[]) => void;
-}>(function TerminalControls({ enabled, terminal, uploading, onPaste, onAttach }, ref) {
+  enabled: boolean; live: boolean; terminal: RefObject<TerminalHandle | null>; uploading: boolean; onPaste: () => void; onAttach: (files: File[]) => void;
+}>(function TerminalControls({ enabled, live, terminal, uploading, onPaste, onAttach }, ref) {
   const [keyboard, setKeyboard] = useState(false);
   const input = useRef<TerminalInputHandle>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const run = (action: () => void) => { if (enabled) input.current?.run(action); };
+  const run = (action: () => void) => { if (enabled && live) input.current?.run(action); };
   // Pasting commits Input's text first, as a paste in Input does.
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus(), reset: () => input.current?.reset(), paste: text => input.current?.run(() => terminal.current?.paste(text)) }), [terminal]);
   const attachButton = <>
     <button type="button" className={`dock-toggle ${uploading ? 'busy' : ''}`} aria-label={uploading ? 'Uploading' : 'Attach files'} title={uploading ? 'Uploading' : 'Attach files'}
-      disabled={!enabled || uploading} onClick={() => picker.current?.click()}>
+      disabled={!enabled || !live || uploading} onClick={() => picker.current?.click()}>
       {uploading ? <LoaderCircle className="spin" size={19} aria-hidden="true" /> : <Paperclip size={19} aria-hidden="true" />}
     </button>
     <input ref={picker} type="file" multiple hidden tabIndex={-1} aria-hidden="true" onChange={event => {
@@ -32,7 +32,7 @@ export const TerminalControls = forwardRef<TerminalControlsHandle, {
     // Cancelling pointerdown also suppresses touch clicks in WebKit.
     if (event.button === 0 && (event.target as Element).closest('button:not(:disabled)')) event.preventDefault();
   }}>
-    {keyboard && <VirtualKeyboard enabled={enabled} onSend={(key, modifiers) => { run(() => terminal.current?.chord(key, modifiers)); setKeyboard(false); }} onPaste={() => run(onPaste)} />}
-    <TerminalInput ref={input} enabled={enabled} terminal={terminal} actions={<>{attachButton}{keyboardButton}</>} />
+    {keyboard && <VirtualKeyboard enabled={enabled && live} onSend={(key, modifiers) => { run(() => terminal.current?.chord(key, modifiers)); setKeyboard(false); }} onPaste={() => run(onPaste)} />}
+    <TerminalInput ref={input} enabled={enabled} live={live} terminal={terminal} actions={<>{attachButton}{keyboardButton}</>} />
   </div>;
 });

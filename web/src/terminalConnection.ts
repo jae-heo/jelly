@@ -2,6 +2,10 @@ import type { Terminal } from '@xterm/xterm';
 import { api, ApiError } from './api';
 import type { Connection } from './TerminalView';
 
+const QUIET_MS = 4000;
+const INPUT_PROBE_MS = 3000;
+const HOLD_MS = 15_000;
+
 interface Callbacks { active: boolean; onConnection: (state: Connection) => void; onUnauthorized: () => void }
 export function terminalConnection(term: Terminal, token: string, sessionId: string, callbacks: { current: Callbacks }, onReady: () => void) {
   let alive = true;
@@ -17,6 +21,11 @@ export function terminalConnection(term: Terminal, token: string, sessionId: str
   let generation = 0;
   let request: AbortController | null = null;
   let sentSize = '';
+  // A mobile network can vanish while the socket still reports OPEN. Input
+  // after a quiet spell waits for a pong; if none comes, it is held through a
+  // reconnect and sent then, unless the reconnect takes too long.
+  let lastReceived = 0;
+  let heldSince = 0;
   let attempts = 0;
   let stopped = false;
   let opening = false;
@@ -28,6 +37,7 @@ export function terminalConnection(term: Terminal, token: string, sessionId: str
     if (!callbacks.current.active || !ready || ws?.readyState !== WebSocket.OPEN) { inputQueue = []; return; }
     if (pendingProbe) return;
     const data = inputQueue.shift();
+    heldSince = 0;
     if (data !== undefined) ws.send(JSON.stringify({ type: 'input', data }));
     if (inputQueue.length) writeTimer = setTimeout(flushInput, 35);
   };
@@ -37,6 +47,7 @@ export function terminalConnection(term: Terminal, token: string, sessionId: str
     const points = Array.from(data);
     if (inputQueue.length + Math.ceil(points.length / 1024) > 512) return;
     for (let i = 0; i < points.length; i += 1024) inputQueue.push(points.slice(i, i + 1024).join(''));
+    if (supportsProbe && performance.now() - lastReceived > QUIET_MS) probe(INPUT_PROBE_MS);
     if (!writeTimer) flushInput();
   };
   const input = term.onData(send);
@@ -48,13 +59,26 @@ export function terminalConnection(term: Terminal, token: string, sessionId: str
     timer = setTimeout(() => { void connect(); }, Math.min(8000, 700 * 2 ** Math.min(attempts++, 4)));
   };
   const clearProbe = () => { clearTimeout(probeTimer); probeTimer = undefined; pendingProbe = null; };
-  const discardTransport = () => {
+  const discardTransport = (holdInput = false) => {
     generation++; request?.abort(); request = null; opening = false;
     clearTimeout(startupTimer); clearTimeout(timer); clearTimeout(writeTimer); clearProbe();
-    writeTimer = undefined; ready = false; inputQueue = []; supportsProbe = false;
+    writeTimer = undefined; ready = false; supportsProbe = false;
+    if (!holdInput || !inputQueue.length) inputQueue = [];
+    else if (!heldSince) heldSince = performance.now();
     const previous = ws; ws = null; previous?.close();
   };
-  const reconnectNow = () => { discardTransport(); attempts = 0; void connect(); };
+  const reconnectNow = (holdInput = false) => { discardTransport(holdInput); attempts = 0; void connect(); };
+  const probe = (timeout: number) => {
+    if (pendingProbe || ws?.readyState !== WebSocket.OPEN) return;
+    pendingProbe = String(++probeSequence);
+    try { ws.send(JSON.stringify({ type: 'ping', nonce: pendingProbe })); }
+    catch { reconnectNow(true); return; }
+    probeTimer = setTimeout(() => {
+      clearProbe();
+      if (callbacks.current.active && !document.hidden) reconnectNow(true);
+      else needsResumeCheck = true;
+    }, timeout);
+  };
   async function connect() {
     if (!alive || stopped || !callbacks.current.active || document.hidden || opening || ws?.readyState === WebSocket.CONNECTING || ws?.readyState === WebSocket.OPEN) return;
     const currentGeneration = ++generation;
@@ -86,11 +110,14 @@ export function terminalConnection(term: Terminal, token: string, sessionId: str
       let acknowledged = 0;
       socket.onmessage = event => {
         if (!alive || socket !== ws) return;
+        lastReceived = performance.now();
         const message = JSON.parse(event.data);
         if (message.type === 'ready') {
           flow = message.flowControl === 'ack-v1';
           clearTimeout(startupTimer); supportsProbe = message.heartbeat === true;
           term.reset(); ready = true; sentSize = ''; attempts = 0; status('connected'); onReady();
+          if (heldSince && performance.now() - heldSince > HOLD_MS) inputQueue = [];
+          if (inputQueue.length && !writeTimer) flushInput();
           if (callbacks.current.active && matchMedia('(pointer: fine)').matches) term.focus();
         } else if (message.type === 'pong' && pendingProbe && message.nonce === pendingProbe) {
           clearProbe();
@@ -114,11 +141,12 @@ export function terminalConnection(term: Terminal, token: string, sessionId: str
         if (!alive || socket !== ws) return;
         const wasChecking = pendingProbe !== null;
         clearTimeout(startupTimer); clearProbe();
-        ready = false; inputQueue = [];
+        ready = false;
+        if (!wasChecking) inputQueue = [];
         if (stopped) return;
         if (event.code === 4001) { stopped = true; status('taken'); }
         else if (event.code === 1000) { stopped = true; status('ended'); }
-        else if (wasChecking && callbacks.current.active && !document.hidden) reconnectNow();
+        else if (wasChecking && callbacks.current.active && !document.hidden) reconnectNow(true);
         else scheduleReconnect();
       };
       socket.onerror = () => { /* onclose drives reconnect; credentials never appear in UI errors. */ };
@@ -141,15 +169,7 @@ export function terminalConnection(term: Terminal, token: string, sessionId: str
         // readyState can stay OPEN on iOS after the transport has disappeared.
         // Probe the application channel; a new nonce cannot match queued data.
         if (!supportsProbe) { reconnectNow(); return; }
-        if (pendingProbe) return;
-        pendingProbe = String(++probeSequence);
-        try { ws.send(JSON.stringify({ type: 'ping', nonce: pendingProbe })); }
-        catch { reconnectNow(); return; }
-        probeTimer = setTimeout(() => {
-          clearProbe();
-          if (callbacks.current.active && !document.hidden) reconnectNow();
-          else needsResumeCheck = true;
-        }, 1200);
+        probe(1200);
         return;
       }
     }

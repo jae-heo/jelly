@@ -1,6 +1,6 @@
 # Verification record
 
-Last automated verification: 2026-11-27.
+Last automated verification: 2026-12-06.
 
 ## Verification sources
 
@@ -10,6 +10,21 @@ home-screen web app, and provided feedback during development.
 The records below describe automated tests and development checks. Historical
 notes about physical-device checks not being performed refer to those checks,
 not to the maintainer's device testing.
+
+## Phone input through reconnects (2026-12-06)
+
+- Input is no longer disabled while the terminal reconnects, which closed the
+  phone keyboard and cleared the text. It keeps focus and text; text typed
+  meanwhile is sent when the terminal is back, and Enter, Esc, Ctrl and arrow
+  keys are not sent until then.
+- Input after more than 4 s without terminal messages sends a ping first and
+  holds the keys. Without a pong in 3 s, the socket is replaced and the held
+  keys are sent after the new `ready`, unless the reconnect took over 15 s.
+- A touch that moves less than 10 px is a tap and opens Input (was 6 px).
+- `e2e/resume.spec.ts` (local and SSH) stalls an open socket without a
+  visibility change, types, and checks the reconnect, that Input stays enabled
+  and focused with its text, that Enter waits, and that the held and later
+  text both reach the shell.
 
 ## Larger Files viewer and HTML in a tab (2026-11-27)
 

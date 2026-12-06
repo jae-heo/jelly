@@ -107,6 +107,32 @@ for (const remote of [false, true]) test(`${remote ? 'SSH' : 'local'}: resume ve
     expect((await call(`/sessions/${session.id}`)).pid).toBe(session.pid);
     console.log(`${remote ? 'SSH' : 'local'} simulated stale OPEN → ready: ${elapsed} ms`);
 
+    // The network can also vanish while the page stays open. Typing after a
+    // quiet spell checks the socket first; unanswered, the typed input is held
+    // through the reconnect. Input keeps focus and text while reconnecting.
+    await page.waitForTimeout(4_500);
+    const quietTickets = tickets;
+    await page.evaluate(() => (window as any).stallResumeTestSocket());
+    holdNextTicket = true;
+    await inputField.focus();
+    await page.keyboard.type("printf '\\nSTALL_%s\\n' HELD");
+    await expect.poll(() => !!heldTicket, { timeout: 6_000 }).toBe(true);
+    expect(tickets).toBe(quietTickets + 1);
+    await expect(page.locator('.connection-label')).not.toHaveText('Connected');
+    await expect(inputField).toBeEnabled();
+    await expect(inputField).toBeFocused();
+    await page.keyboard.type('_TYPED');
+    await expect(inputField).toHaveValue("printf '\\nSTALL_%s\\n' HELD_TYPED");
+    await page.keyboard.press('Enter');
+    await expect(inputField).toHaveValue("printf '\\nSTALL_%s\\n' HELD_TYPED");
+    await heldTicket!.continue();
+    heldTicket = undefined;
+    await connected();
+    await expect(inputField).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.xterm-rows')).toContainText('STALL_HELD_TYPED');
+    expect((await call(`/sessions/${session.id}`)).pid).toBe(session.pid);
+
     await page.getByRole('button', { name: 'More', exact: true }).tap();
     await page.getByRole('button', { name: 'Disconnect', exact: true }).tap();
     await expect(page.getByRole('heading', { name: 'Disconnected', exact: true })).toBeVisible();
