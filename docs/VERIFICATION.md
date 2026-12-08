@@ -1,6 +1,6 @@
 # Verification record
 
-Last automated verification: 2026-12-06.
+Last automated verification: 2026-12-07.
 
 ## Verification sources
 
@@ -10,6 +10,17 @@ home-screen web app, and provided feedback during development.
 The records below describe automated tests and development checks. Historical
 notes about physical-device checks not being performed refer to those checks,
 not to the maintainer's device testing.
+
+## Typing after scrolling back (2026-12-07)
+
+- Swiping or wheeling back leaves tmux in history (copy mode), where typed text
+  was read as history commands: on a phone, the first characters of a command
+  vanished. Jelly's tmux servers now bind a private key (`user-keys[0]`,
+  `User0`) that cancels copy mode and does nothing otherwise. After a mouse
+  report, the server sends it before the next input containing typed text.
+  Enter, arrows, Esc and Ctrl keys keep their history-mode meaning.
+- `e2e/scroll.spec.ts` (local and SSH, vi mode keys) types a command while
+  scrolled back and checks that it runs. Without the change the text is lost.
 
 ## Phone input through reconnects (2026-12-06)
 

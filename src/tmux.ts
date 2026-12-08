@@ -4,6 +4,9 @@ import * as pty from 'node-pty';
 import type { Config } from './config.js';
 
 const exec = promisify(execFile);
+// A private key that returns a pane from tmux history (copy mode) to the live
+// screen, and does nothing otherwise. Bound on Jelly's tmux servers only.
+export const LEAVE_HISTORY = '\x1b[9876~';
 export interface TerminalState { status: 'running' | 'exited' | 'lost' | 'unreachable'; pid?: number; cols?: number; rows?: number; exitCode?: number }
 // Creation time and start directory identify tmux sessions that have no Jelly record.
 export interface TmuxSession extends TerminalState { createdAt?: string; path?: string }
@@ -73,6 +76,10 @@ export class Tmux {
       ';', 'bind-key', '-n', 'S-Enter', 'send-keys', '-l', '\x1b[13;2u',
       // Esc should return to the live screen regardless of the server's EDITOR/mode-keys.
       ';', 'bind-key', '-T', 'copy-mode-vi', 'Escape', 'send-keys', '-X', 'cancel',
+      ';', 'set-option', '-s', 'user-keys[0]', LEAVE_HISTORY,
+      ';', 'bind-key', '-n', 'User0', 'if-shell', '-F', '#{pane_in_mode}', 'send-keys -X cancel',
+      ';', 'bind-key', '-T', 'copy-mode', 'User0', 'send-keys', '-X', 'cancel',
+      ';', 'bind-key', '-T', 'copy-mode-vi', 'User0', 'send-keys', '-X', 'cancel',
       ';', 'attach-session', '-t', `=${name}`];
   }
   attach(id: string, cols: number, rows: number): pty.IPty {

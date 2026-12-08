@@ -114,6 +114,17 @@ for (const remote of [false, true]) {
       const afterEscape = inputs;
       await page.waitForTimeout(300);
       expect(inputs).toBe(afterEscape);
+      // Typing while scrolled back returns to the live screen first, so no
+      // character is read as a history command, including vi's.
+      await swipe(page, 'older');
+      await expect.poll(firstLine).toBeLessThan(reconnected - 3);
+      await page.waitForTimeout(1300);
+      await page.getByRole('textbox', { name: 'Input', exact: true }).focus();
+      await page.keyboard.type("printf 'TYPED_%s\\n' IN_HISTORY");
+      await sendVirtualKey(page, 'Enter');
+      await expect(rows).toContainText('TYPED_IN_HISTORY');
+      await expect(rows).not.toContainText("printf 'TYPED_%s\\n' IN_HISTORYprintf");
+      await page.getByRole('button', { name: 'Hide keyboard', exact: true }).click();
       if (browser.browserType().name() === 'chromium') {
         await page.locator('.xterm-screen').hover();
         await page.mouse.wheel(0, -250);

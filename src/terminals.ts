@@ -7,6 +7,13 @@ import type { Config } from './config.js';
 import type { Store } from './store.js';
 import type { Execution } from './execution.js';
 import { ApiError, authorized, checkOrigin, failure, Id, Size } from './http.js';
+import { LEAVE_HISTORY } from './tmux.js';
+
+// SGR (1006) and X10 mouse reports, as xterm.js sends them.
+const mouseReports = /\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3}/g;
+// Control sequences (cursor keys, bracketed-paste markers, terminal replies)
+// whose letters are not typed text.
+const escapeSequences = /\x1b(?:\[[0-?]*[ -/]*[@-~]|O.|P[\s\S]*?\x1b\\|[\s\S])/g;
 
 const Input = z.discriminatedUnion('type', [
   z.object({ type: z.literal('input'), data: z.string().max(16384) }).strict(),
@@ -98,6 +105,17 @@ export class Terminals {
     let inputWindow = Date.now();
     let ready = false;
     let pendingInput: string[] = [];
+    // Scrolling or dragging can leave tmux in history, where typed text would
+    // be read as history commands. Text typed after a mouse report returns to
+    // the live screen first; keys such as Enter, arrows and Ctrl+C do not.
+    let mouseUsed = false;
+    const leaveHistory = (data: string) => {
+      const keys = data.replace(mouseReports, '');
+      const typed = mouseUsed && /[^\x00-\x1f\x7f]/.test(keys.replace(escapeSequences, ''));
+      if (keys.length !== data.length) mouseUsed = true;
+      else if (typed) mouseUsed = false;
+      return typed ? LEAVE_HISTORY + data : data;
+    };
     let pendingBytes = 0;
     const remote = this.tmux.isRemote(id);
     let prelude = '';
@@ -188,11 +206,12 @@ export class Terminals {
           if (Date.now() - inputWindow >= 1000) { inputBytes = 0; inputWindow = Date.now(); }
           inputBytes += bytes;
           if (bytes > 16 * 1024 || inputBytes > 256 * 1024) throw new Error('Input limit exceeded');
-          if (ready) terminal.write(message.data);
+          const data = leaveHistory(message.data);
+          if (ready) terminal.write(data);
           else {
             pendingBytes += bytes;
             if (pendingBytes > 64 * 1024) throw new Error('Startup input limit exceeded');
-            pendingInput.push(message.data);
+            pendingInput.push(data);
           }
         }
       } catch { ws.close(1008, 'Invalid terminal message or input limit exceeded'); cleanup(); }

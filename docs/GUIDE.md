@@ -136,8 +136,8 @@ clears the selected combination.
 
 Swipe the terminal to browse output. Faster swipes travel farther and keep
 scrolling briefly; touch again to stop. Holding before lifting your finger stops without momentum.
-Send **Esc** to return from tmux history to
-input.
+Typing text returns from tmux history to the live screen first,
+so nothing you type is lost; **Esc** also returns without typing.
 
 Use **Select text**, then swipe or use the mouse wheel to browse terminal output.
 Hold or drag text to select it and choose **Copy**. **Select all** selects the
